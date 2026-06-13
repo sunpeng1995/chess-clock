@@ -11,6 +11,7 @@
 - `src/script.js` 负责计时状态机、设置持久化、声音、震动、标准 Screen Wake Lock 常亮、service worker 注册。
 - `sw.js` 提供离线缓存和资源版本控制。
 - `manifest.webmanifest` 提供 PWA 安装信息。
+- 生产站部署在 Cloudflare Pages：`https://chess-clock-a9f.pages.dev`。
 
 ## 功能范围
 
@@ -53,7 +54,7 @@ font-size: clamp(52px, min(22vw, 15svh), 116px);
 - 仅在 `window.isSecureContext` 为真且 `navigator.wakeLock.request` 可用时启用。
 - 用户打开 `常亮` 后，开始或继续棋局会请求 `navigator.wakeLock.request("screen")`。
 - 页面进入后台或被隐藏时释放 wake lock；回到前台且开关仍开启时重新请求。
-- 局域网 HTTP 不满足标准 HTTPS 要求，正式 iPhone 使用路径是 Cloudflare Pages 的 `https://<project>.pages.dev/` 或自定义 HTTPS 域名。
+- 局域网 HTTP 不满足标准 HTTPS 要求，正式 iPhone 使用路径是 Cloudflare Pages 的 `https://chess-clock-a9f.pages.dev` 或自定义 HTTPS 域名。
 - 不支持标准 Wake Lock 的浏览器会禁用 `常亮` 开关并显示提示。
 
 ### 声音模式
@@ -68,11 +69,19 @@ iOS 需要用户手势解锁音频。当前做法：
 
 当修改 `index.html` 引用、`src/styles.css`、`src/script.js` 或 PWA 资源时：
 
-- 同步提升 query version，例如 `v=14`。
+- 同步提升 query version，例如当前 CSS/JS 查询版本 `v=14`。
 - 同步提升 `sw.js` 里的 `CACHE_NAME`。
 - 更新 `ASSETS` 中的资源路径。
 
 不要在 service worker 激活后自动刷新所有页面。自动刷新会打断棋钟和 wake lock。
+
+### 安全约束
+
+- 页面使用基础 Content Security Policy：脚本、图片、manifest 和 service worker 只允许同源；样式允许同源和应用运行时写入的 inline style attributes；音频兜底允许 `blob:`。
+- service worker 只处理并缓存同源 GET 请求，避免意外缓存外部资源。
+- 项目没有后端、数据库、登录、分析脚本或第三方运行时资产。
+- 用户设置只保存在浏览器本地 `localStorage`，键名为 `chess-clock-settings`。
+- 不要提交 `.env*`、`.wrangler/`、日志、构建产物或 Cloudflare 本地账号缓存。
 
 ## 本地启动
 
@@ -101,10 +110,10 @@ http://<电脑局域网 IP>:5173/
 1. 在 Cloudflare Dashboard 创建 Pages 项目。
 2. 选择 Direct Upload。
 3. 上传仓库根目录，包含 `index.html`、`manifest.webmanifest`、`sw.js`、`src/`、`assets/`、`docs/`。
-4. 发布后使用 `https://<project>.pages.dev/` 测试。
+4. 发布后使用 `https://<project>.pages.dev/` 测试；当前项目地址是 `https://chess-clock-a9f.pages.dev`。
 5. 在 iPhone Safari 打开 HTTPS 地址，并添加到主屏。
 
-项目没有后端、数据库或 Pages Functions，免费计划足够使用。后续可选接入 GitHub 自动部署或绑定自定义域名。
+项目没有后端、数据库或 Pages Functions，免费计划足够使用。后续如需 GitHub 自动部署，建议按 Cloudflare 当时的控制台能力创建或迁移到 Git-integrated Pages 项目。
 
 ## 验证清单
 
@@ -136,7 +145,9 @@ curl -I http://127.0.0.1:5173/
 ├── assets/
 │   └── icon.svg
 ├── docs/
+│   ├── DEPLOYMENT.md
 │   ├── PROJECT_BRIEF.md
+│   ├── SECURITY_REVIEW.md
 │   └── THIRD_PARTY_NOTICES.md
 ├── index.html
 ├── manifest.webmanifest
