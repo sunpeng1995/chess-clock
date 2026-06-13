@@ -1,10 +1,9 @@
-const CACHE_NAME = "chess-clock-v13";
+const CACHE_NAME = "chess-clock-v14";
 const ASSETS = [
   "./",
   "./index.html",
-  "./src/styles.css?v=13",
-  "./assets/keep-awake.mp4?v=13",
-  "./src/script.js?v=13",
+  "./src/styles.css?v=14",
+  "./src/script.js?v=14",
   "./manifest.webmanifest",
   "./assets/icon.svg",
 ];

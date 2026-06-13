@@ -2,16 +2,15 @@
 
 ## 目标
 
-做一个可在 iPhone Safari 里直接访问使用的国际象棋棋钟。项目不依赖构建工具，使用静态文件即可运行，方便在局域网内通过手机访问。
+做一个可在 iPhone Safari 里直接访问使用的国际象棋棋钟。项目不依赖构建工具，使用静态文件即可运行；本地 HTTP 用于开发预览，正式使用建议部署到 Cloudflare Pages 等 HTTPS 静态托管。
 
 ## 当前方案
 
 - `index.html` 是唯一页面入口。
 - `src/styles.css` 负责响应式布局、棋钟视觉状态、手机横竖屏适配。
-- `src/script.js` 负责计时状态机、设置持久化、声音、震动、iPhone 常亮兜底、service worker 注册。
+- `src/script.js` 负责计时状态机、设置持久化、声音、震动、标准 Screen Wake Lock 常亮、service worker 注册。
 - `sw.js` 提供离线缓存和资源版本控制。
 - `manifest.webmanifest` 提供 PWA 安装信息。
-- `assets/keep-awake.mp4` 是 iPhone 防熄屏兜底用的极小视频资源。
 
 ## 功能范围
 
@@ -49,14 +48,13 @@ font-size: clamp(52px, min(22vw, 15svh), 116px);
 
 ### 常亮模式
 
-标准 Screen Wake Lock 在局域网 HTTP 和 iOS Safari 下不稳定，所以当前是双路径：
+常亮模式只使用标准 Screen Wake Lock API：
 
-- 优先尝试 `navigator.wakeLock.request("screen")`，仅在 `window.isSecureContext` 为真时使用。
-- 同时用 `assets/keep-awake.mp4` 作为 iOS 兜底，在用户 `pointerdown` / `touchstart` 事件里立即播放。
-- 兜底视频是 2px 可见、非 muted、非 loop，通过 `timeupdate` 手动回绕，避免 iOS 忽略完全隐藏或 muted 的视频。
-- `setInterval` watchdog 每 15 秒检查视频是否仍在播放，并重试 wake lock。
-
-不要把常亮视频改成 `display: none`、`visibility: hidden`、`muted` 或纯 `loop`，这些都可能让 iPhone 重新熄屏。
+- 仅在 `window.isSecureContext` 为真且 `navigator.wakeLock.request` 可用时启用。
+- 用户打开 `常亮` 后，开始或继续棋局会请求 `navigator.wakeLock.request("screen")`。
+- 页面进入后台或被隐藏时释放 wake lock；回到前台且开关仍开启时重新请求。
+- 局域网 HTTP 不满足标准 HTTPS 要求，正式 iPhone 使用路径是 Cloudflare Pages 的 `https://<project>.pages.dev/` 或自定义 HTTPS 域名。
+- 不支持标准 Wake Lock 的浏览器会禁用 `常亮` 开关并显示提示。
 
 ### 声音模式
 
@@ -68,13 +66,13 @@ iOS 需要用户手势解锁音频。当前做法：
 
 ## 缓存和版本
 
-当修改 `index.html` 引用、`src/styles.css`、`src/script.js`、`assets/keep-awake.mp4` 或 PWA 资源时：
+当修改 `index.html` 引用、`src/styles.css`、`src/script.js` 或 PWA 资源时：
 
-- 同步提升 query version，例如 `v=13`。
+- 同步提升 query version，例如 `v=14`。
 - 同步提升 `sw.js` 里的 `CACHE_NAME`。
 - 更新 `ASSETS` 中的资源路径。
 
-不要在 service worker 激活后自动刷新所有页面。自动刷新会打断棋钟和常亮视频。
+不要在 service worker 激活后自动刷新所有页面。自动刷新会打断棋钟和 wake lock。
 
 ## 本地启动
 
@@ -94,6 +92,20 @@ http://localhost:5173/
 http://<电脑局域网 IP>:5173/
 ```
 
+局域网 HTTP 仅用于开发预览，不保证 `常亮` 可用。
+
+## Cloudflare Pages 部署
+
+推荐 v1 使用 Cloudflare Pages Direct Upload：
+
+1. 在 Cloudflare Dashboard 创建 Pages 项目。
+2. 选择 Direct Upload。
+3. 上传仓库根目录，包含 `index.html`、`manifest.webmanifest`、`sw.js`、`src/`、`assets/`、`docs/`。
+4. 发布后使用 `https://<project>.pages.dev/` 测试。
+5. 在 iPhone Safari 打开 HTTPS 地址，并添加到主屏。
+
+项目没有后端、数据库或 Pages Functions，免费计划足够使用。后续可选接入 GitHub 自动部署或绑定自定义域名。
+
 ## 验证清单
 
 每次修改后至少运行：
@@ -112,7 +124,8 @@ curl -I http://127.0.0.1:5173/
 - 白方先走、按白方面板后切黑方。
 - `+N秒` 出现且不遮挡主时间。
 - 声音开关不会报错。
-- 常亮开关勾选，用户点页面后创建 `.keep-awake-video`。
+- HTTPS 且浏览器支持 Wake Lock 时，常亮开关可用，开始棋局后能持有 `WakeLockSentinel`。
+- HTTP 或不支持 Wake Lock 时，常亮开关禁用并显示限制提示。
 
 ## 当前文件结构
 
@@ -121,8 +134,7 @@ curl -I http://127.0.0.1:5173/
 ├── AGENTS.md
 ├── README.md
 ├── assets/
-│   ├── icon.svg
-│   └── keep-awake.mp4
+│   └── icon.svg
 ├── docs/
 │   ├── PROJECT_BRIEF.md
 │   └── THIRD_PARTY_NOTICES.md
@@ -136,4 +148,4 @@ curl -I http://127.0.0.1:5173/
 
 ## 第三方来源
 
-`assets/keep-awake.mp4` 来自 NoSleep.js v0.12.0 的 tiny video asset。许可证记录在 `docs/THIRD_PARTY_NOTICES.md`。
+当前没有随包分发的第三方运行时资产。

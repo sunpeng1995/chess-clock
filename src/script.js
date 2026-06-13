@@ -40,10 +40,8 @@ const state = {
   audioUrls: {},
   audioUnlocked: false,
   wakeLock: null,
-  keepAwakeVideo: null,
-  keepAwakeWatchdog: null,
+  wakeLockRequest: null,
   keepAwakeActive: false,
-  keepAwakeMode: null,
   bonusTimers: [null, null],
 };
 
@@ -479,127 +477,112 @@ function vibrate(pattern) {
   }
 }
 
-async function requestWakeLock() {
-  if (!("wakeLock" in navigator) || !window.isSecureContext || state.wakeLock) return false;
-  try {
-    state.wakeLock = await navigator.wakeLock.request("screen");
-    state.keepAwakeActive = true;
-    state.keepAwakeMode = "native";
-    state.wakeLock.addEventListener("release", () => {
-      state.wakeLock = null;
-      if (state.keepAwakeMode === "native") {
-        state.keepAwakeActive = false;
-        state.keepAwakeMode = null;
-      }
-    });
-    return true;
-  } catch {
-    state.wakeLock = null;
-    return false;
+function canUseWakeLock() {
+  return window.isSecureContext && typeof navigator.wakeLock?.request === "function";
+}
+
+function syncKeepAwakeAvailability({ showStatus = false } = {}) {
+  const available = canUseWakeLock();
+  const unavailableMessage = "常亮需要 HTTPS 和支持 Wake Lock 的浏览器";
+  const toggle = els.keepAwake.closest(".toggle");
+
+  els.keepAwake.disabled = !available;
+  toggle?.classList.toggle("is-disabled", !available);
+  if (toggle) {
+    if (available) {
+      els.keepAwake.removeAttribute("title");
+      toggle.removeAttribute("title");
+      toggle.removeAttribute("aria-disabled");
+    } else {
+      els.keepAwake.title = unavailableMessage;
+      toggle.title = unavailableMessage;
+      toggle.setAttribute("aria-disabled", "true");
+    }
   }
+
+  if (!available) {
+    els.keepAwake.checked = false;
+    releaseKeepAwake();
+    if (showStatus && state.active === null) {
+      els.status.textContent = unavailableMessage;
+    }
+  }
+
+  return available;
+}
+
+async function requestWakeLock() {
+  if (!els.keepAwake.checked || document.visibilityState !== "visible") return false;
+  if (state.wakeLock) return true;
+  if (state.wakeLockRequest) return state.wakeLockRequest;
+  if (!syncKeepAwakeAvailability()) return false;
+
+  state.wakeLockRequest = navigator.wakeLock
+    .request("screen")
+    .then((wakeLock) => {
+      if (!els.keepAwake.checked || document.visibilityState !== "visible") {
+        wakeLock.release().catch(() => {});
+        return false;
+      }
+
+      state.wakeLock = wakeLock;
+      state.keepAwakeActive = true;
+      wakeLock.addEventListener(
+        "release",
+        () => {
+          if (state.wakeLock === wakeLock) {
+            state.wakeLock = null;
+          }
+          state.keepAwakeActive = false;
+        },
+        { once: true },
+      );
+      return true;
+    })
+    .catch(() => {
+      state.wakeLock = null;
+      state.keepAwakeActive = false;
+      return false;
+    })
+    .finally(() => {
+      state.wakeLockRequest = null;
+    });
+
+  return state.wakeLockRequest;
 }
 
 function releaseWakeLock() {
-  if (!state.wakeLock) return;
-  state.wakeLock.release();
+  const wakeLock = state.wakeLock;
   state.wakeLock = null;
-}
+  state.keepAwakeActive = false;
 
-function ensureKeepAwakeVideo() {
-  if (state.keepAwakeVideo) return state.keepAwakeVideo;
-
-  const video = document.createElement("video");
-  video.setAttribute("title", "Keep screen awake");
-  video.setAttribute("playsinline", "");
-  video.setAttribute("webkit-playsinline", "");
-  video.setAttribute("preload", "auto");
-  video.src = "./assets/keep-awake.mp4?v=13";
-  video.className = "keep-awake-video";
-  video.addEventListener("timeupdate", () => {
-    if (video.currentTime > 0.45) {
-      video.currentTime = 0.1;
-    }
-  });
-  video.addEventListener("ended", startKeepAwakeVideo);
-  video.addEventListener("pause", () => {
-    if (els.keepAwake.checked && document.visibilityState === "visible") {
-      startKeepAwakeVideo();
-    }
-  });
-
-  document.body.appendChild(video);
-  state.keepAwakeVideo = video;
-  return video;
-}
-
-function startKeepAwakeVideo() {
-  if (!els.keepAwake.checked || document.visibilityState !== "visible") return false;
-
-  const video = ensureKeepAwakeVideo();
-  const playAttempt = video.play();
-  if (playAttempt?.then) {
-    playAttempt
-      .then(() => {
-        state.keepAwakeActive = true;
-        state.keepAwakeMode = state.wakeLock ? "native+video" : "video";
-      })
-      .catch(() => {
-        if (!state.wakeLock) {
-          state.keepAwakeActive = false;
-          state.keepAwakeMode = null;
-        }
-      });
-  } else {
-    state.keepAwakeActive = true;
-    state.keepAwakeMode = state.wakeLock ? "native+video" : "video";
+  if (wakeLock) {
+    wakeLock.release().catch(() => {});
   }
-
-  startKeepAwakeWatchdog();
-  return true;
-}
-
-function startKeepAwakeWatchdog() {
-  if (state.keepAwakeWatchdog) return;
-
-  state.keepAwakeWatchdog = setInterval(() => {
-    if (!els.keepAwake.checked || document.visibilityState !== "visible") return;
-
-    if (state.keepAwakeVideo?.paused || state.keepAwakeVideo?.ended) {
-      startKeepAwakeVideo();
-    }
-
-    if (!state.wakeLock) {
-      requestWakeLock();
-    }
-  }, 15_000);
-}
-
-function stopKeepAwakeVideo() {
-  if (state.keepAwakeVideo) {
-    state.keepAwakeVideo.pause();
-  }
-
-  clearInterval(state.keepAwakeWatchdog);
-  state.keepAwakeWatchdog = null;
 }
 
 async function enableKeepAwake() {
-  if (!els.keepAwake.checked || document.visibilityState !== "visible") return false;
+  if (!els.keepAwake.checked) {
+    state.keepAwakeActive = false;
+    return false;
+  }
 
-  startKeepAwakeVideo();
-  const nativeLocked = await requestWakeLock();
-  const videoPlaying = Boolean(state.keepAwakeVideo && !state.keepAwakeVideo.paused);
-  state.keepAwakeActive = nativeLocked || videoPlaying;
-  state.keepAwakeMode = nativeLocked && videoPlaying ? "native+video" : nativeLocked ? "native" : videoPlaying ? "video" : null;
-  return state.keepAwakeActive;
+  if (!syncKeepAwakeAvailability({ showStatus: state.active === null })) {
+    return false;
+  }
+
+  if (document.visibilityState !== "visible") {
+    return false;
+  }
+
+  const enabled = await requestWakeLock();
+  state.keepAwakeActive = enabled;
+  return enabled;
 }
 
 function releaseKeepAwake() {
   releaseWakeLock();
-  stopKeepAwakeVideo();
-
   state.keepAwakeActive = false;
-  state.keepAwakeMode = null;
 }
 
 els.presets.forEach((button) => {
@@ -648,8 +631,6 @@ els.sound.addEventListener("change", () => {
 
 function primeUserGestureFeatures() {
   unlockAudio();
-  startKeepAwakeVideo();
-  enableKeepAwake();
 }
 
 document.addEventListener("pointerdown", primeUserGestureFeatures, { capture: true });
@@ -661,7 +642,7 @@ els.keepAwake.addEventListener("change", () => {
   if (els.keepAwake.checked) {
     enableKeepAwake().then((enabled) => {
       if (state.active === null) {
-        els.status.textContent = enabled ? "常亮已开启" : "点一下页面启用常亮";
+        els.status.textContent = enabled ? "常亮已开启" : "常亮暂时无法开启";
       }
     });
   } else {
@@ -698,6 +679,7 @@ document.addEventListener("visibilitychange", () => {
   }
 
   if (document.visibilityState === "visible") {
+    syncKeepAwakeAvailability();
     enableKeepAwake();
   }
 
@@ -723,4 +705,6 @@ if ("serviceWorker" in navigator) {
 
 syncViewportHeight();
 restoreSettings();
+syncKeepAwakeAvailability();
 applySettings();
+syncKeepAwakeAvailability({ showStatus: true });
