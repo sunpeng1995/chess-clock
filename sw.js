@@ -1,12 +1,12 @@
-const CACHE_NAME = "chess-clock-v12";
+const CACHE_NAME = "chess-clock-v13";
 const ASSETS = [
   "./",
   "./index.html",
-  "./styles.css?v=12",
-  "./keep-awake.mp4?v=12",
-  "./script.js?v=12",
+  "./src/styles.css?v=13",
+  "./assets/keep-awake.mp4?v=13",
+  "./src/script.js?v=13",
   "./manifest.webmanifest",
-  "./icon.svg",
+  "./assets/icon.svg",
 ];
 
 self.addEventListener("install", (event) => {

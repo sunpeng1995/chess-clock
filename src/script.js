@@ -513,7 +513,7 @@ function ensureKeepAwakeVideo() {
   video.setAttribute("playsinline", "");
   video.setAttribute("webkit-playsinline", "");
   video.setAttribute("preload", "auto");
-  video.src = "./keep-awake.mp4?v=12";
+  video.src = "./assets/keep-awake.mp4?v=13";
   video.className = "keep-awake-video";
   video.addEventListener("timeupdate", () => {
     if (video.currentTime > 0.45) {
