@@ -1,4 +1,4 @@
-# Chess Timer Project Brief
+# Chess Clock Project Brief
 
 ## 目标
 
