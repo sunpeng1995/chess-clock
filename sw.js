@@ -1,10 +1,10 @@
-const CACHE_NAME = "chess-clock-v9";
+const CACHE_NAME = "chess-clock-v12";
 const ASSETS = [
   "./",
   "./index.html",
-  "./styles.css?v=9",
-  "./vendor-nosleep.min.js?v=9",
-  "./script.js?v=9",
+  "./styles.css?v=12",
+  "./keep-awake.mp4?v=12",
+  "./script.js?v=12",
   "./manifest.webmanifest",
   "./icon.svg",
 ];
@@ -20,13 +20,7 @@ self.addEventListener("activate", (event) => {
       .keys()
       .then((keys) => Promise.all(keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key)))),
   );
-  event.waitUntil(
-    self.clients.claim().then(() =>
-      self.clients
-        .matchAll({ type: "window" })
-        .then((clients) => clients.forEach((client) => client.navigate(client.url))),
-    ),
-  );
+  event.waitUntil(self.clients.claim());
 });
 
 self.addEventListener("fetch", (event) => {

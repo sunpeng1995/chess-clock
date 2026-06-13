@@ -40,10 +40,10 @@ const state = {
   audioUrls: {},
   audioUnlocked: false,
   wakeLock: null,
-  noSleep: null,
+  keepAwakeVideo: null,
+  keepAwakeWatchdog: null,
   keepAwakeActive: false,
   keepAwakeMode: null,
-  reloadedForUpdate: false,
   bonusTimers: [null, null],
 };
 
@@ -505,40 +505,98 @@ function releaseWakeLock() {
   state.wakeLock = null;
 }
 
+function ensureKeepAwakeVideo() {
+  if (state.keepAwakeVideo) return state.keepAwakeVideo;
+
+  const video = document.createElement("video");
+  video.setAttribute("title", "Keep screen awake");
+  video.setAttribute("playsinline", "");
+  video.setAttribute("webkit-playsinline", "");
+  video.setAttribute("preload", "auto");
+  video.src = "./keep-awake.mp4?v=12";
+  video.className = "keep-awake-video";
+  video.addEventListener("timeupdate", () => {
+    if (video.currentTime > 0.45) {
+      video.currentTime = 0.1;
+    }
+  });
+  video.addEventListener("ended", startKeepAwakeVideo);
+  video.addEventListener("pause", () => {
+    if (els.keepAwake.checked && document.visibilityState === "visible") {
+      startKeepAwakeVideo();
+    }
+  });
+
+  document.body.appendChild(video);
+  state.keepAwakeVideo = video;
+  return video;
+}
+
+function startKeepAwakeVideo() {
+  if (!els.keepAwake.checked || document.visibilityState !== "visible") return false;
+
+  const video = ensureKeepAwakeVideo();
+  const playAttempt = video.play();
+  if (playAttempt?.then) {
+    playAttempt
+      .then(() => {
+        state.keepAwakeActive = true;
+        state.keepAwakeMode = state.wakeLock ? "native+video" : "video";
+      })
+      .catch(() => {
+        if (!state.wakeLock) {
+          state.keepAwakeActive = false;
+          state.keepAwakeMode = null;
+        }
+      });
+  } else {
+    state.keepAwakeActive = true;
+    state.keepAwakeMode = state.wakeLock ? "native+video" : "video";
+  }
+
+  startKeepAwakeWatchdog();
+  return true;
+}
+
+function startKeepAwakeWatchdog() {
+  if (state.keepAwakeWatchdog) return;
+
+  state.keepAwakeWatchdog = setInterval(() => {
+    if (!els.keepAwake.checked || document.visibilityState !== "visible") return;
+
+    if (state.keepAwakeVideo?.paused || state.keepAwakeVideo?.ended) {
+      startKeepAwakeVideo();
+    }
+
+    if (!state.wakeLock) {
+      requestWakeLock();
+    }
+  }, 15_000);
+}
+
+function stopKeepAwakeVideo() {
+  if (state.keepAwakeVideo) {
+    state.keepAwakeVideo.pause();
+  }
+
+  clearInterval(state.keepAwakeWatchdog);
+  state.keepAwakeWatchdog = null;
+}
+
 async function enableKeepAwake() {
   if (!els.keepAwake.checked || document.visibilityState !== "visible") return false;
 
+  startKeepAwakeVideo();
   const nativeLocked = await requestWakeLock();
-  if (nativeLocked) return true;
-
-  if (!state.noSleep && "NoSleep" in window) {
-    state.noSleep = new window.NoSleep();
-  }
-
-  if (!state.noSleep) {
-    state.keepAwakeActive = false;
-    state.keepAwakeMode = null;
-    return false;
-  }
-
-  try {
-    await state.noSleep.enable();
-    state.keepAwakeActive = true;
-    state.keepAwakeMode = "video";
-    return true;
-  } catch {
-    state.keepAwakeActive = false;
-    state.keepAwakeMode = null;
-    return false;
-  }
+  const videoPlaying = Boolean(state.keepAwakeVideo && !state.keepAwakeVideo.paused);
+  state.keepAwakeActive = nativeLocked || videoPlaying;
+  state.keepAwakeMode = nativeLocked && videoPlaying ? "native+video" : nativeLocked ? "native" : videoPlaying ? "video" : null;
+  return state.keepAwakeActive;
 }
 
 function releaseKeepAwake() {
   releaseWakeLock();
-
-  if (state.noSleep?.isEnabled) {
-    state.noSleep.disable();
-  }
+  stopKeepAwakeVideo();
 
   state.keepAwakeActive = false;
   state.keepAwakeMode = null;
@@ -588,14 +646,14 @@ els.sound.addEventListener("change", () => {
   els.status.textContent = state.active === null ? "声音已开启" : els.status.textContent;
 });
 
-document.addEventListener(
-  "pointerdown",
-  () => {
-    unlockAudio();
-    enableKeepAwake();
-  },
-  { capture: true },
-);
+function primeUserGestureFeatures() {
+  unlockAudio();
+  startKeepAwakeVideo();
+  enableKeepAwake();
+}
+
+document.addEventListener("pointerdown", primeUserGestureFeatures, { capture: true });
+document.addEventListener("touchstart", primeUserGestureFeatures, { capture: true });
 
 els.keepAwake.addEventListener("change", () => {
   persistSettings();
@@ -658,12 +716,6 @@ window.visualViewport?.addEventListener("scroll", syncViewportHeight);
 window.addEventListener("beforeunload", releaseKeepAwake);
 
 if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.addEventListener("controllerchange", () => {
-    if (state.reloadedForUpdate) return;
-    state.reloadedForUpdate = true;
-    window.location.reload();
-  });
-
   window.addEventListener("load", () => {
     navigator.serviceWorker.register("./sw.js").catch(() => {});
   });

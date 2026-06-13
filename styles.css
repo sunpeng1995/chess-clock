@@ -403,6 +403,16 @@ button {
   text-align: center;
 }
 
+.keep-awake-video {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  width: 2px;
+  height: 2px;
+  opacity: 0.04;
+  pointer-events: none;
+}
+
 button:active {
   transform: scale(0.985);
 }
