@@ -1,3 +1,3 @@
-# Third-party notices
+# 第三方说明
 
-No third-party runtime assets are currently bundled with this project.
+当前项目没有随包分发的第三方运行时资产。

@@ -1,4 +1,4 @@
-# Chess Clock Project Brief
+# 国际象棋棋钟项目简报
 
 ## 目标
 
