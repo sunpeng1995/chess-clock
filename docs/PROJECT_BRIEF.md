@@ -105,15 +105,15 @@ http://<电脑局域网 IP>:5173/
 
 ## Cloudflare Pages 部署
 
-推荐 v1 使用 Cloudflare Pages Direct Upload：
+生产环境使用 Cloudflare Pages GitHub 集成部署：
 
-1. 在 Cloudflare Dashboard 创建 Pages 项目。
-2. 选择 Direct Upload。
-3. 上传仓库根目录，包含 `index.html`、`manifest.webmanifest`、`sw.js`、`src/`、`assets/`、`docs/`。
-4. 发布后使用 `https://<project>.pages.dev/` 测试；当前项目地址是 `https://chess-clock-a9f.pages.dev`。
+1. GitHub 仓库为 `https://github.com/sunpeng1995/chess-clock`。
+2. Cloudflare Pages 项目名为 `chess-clock`，生产地址是 `https://chess-clock-a9f.pages.dev`。
+3. 推送到 `main` 会触发生产部署；非生产分支和 Pull Request 会触发 Preview 部署。
+4. 项目无构建步骤，Cloudflare Pages 构建命令使用 `exit 0`，输出目录为仓库根目录 `/`。
 5. 在 iPhone Safari 打开 HTTPS 地址，并添加到主屏。
 
-项目没有后端、数据库或 Pages Functions，免费计划足够使用。后续如需 GitHub 自动部署，建议按 Cloudflare 当时的控制台能力创建或迁移到 Git-integrated Pages 项目。
+项目没有后端、数据库或 Pages Functions，免费计划足够使用。正常发布应通过 GitHub 集成触发 Cloudflare Pages 部署；Direct Upload 或 Wrangler 手动上传只作为 GitHub 集成不可用时的应急路径。
 
 ## 验证清单
 
